@@ -1,17 +1,7 @@
-<!--
-  This file is the PROMPT handed verbatim to the model that will attempt your task.
-  Replace everything in this comment with your task instruction, then delete the comment.
+Refresh the Aurora workspace lockfile for the `2026.07` release. The old lock at `/app/current-lock.json` is stale; use `/app/workspace.json`, `/app/package-index.json`, and `/app/security-advisories.json` to produce `/app/aurora.lock.json` and `/app/release-plan.json`.
 
-  Guidelines:
-  - Write it yourself, as a domain expert. Do NOT generate it with an LLM.
-  - It's a prompt, not a document — no title, no section headers, no excessive Markdown.
-  - Write it the way you'd brief a skilled colleague.
-  - Use absolute paths (e.g. /app/output.txt), never relative paths.
-  - Be explicit about every expected output file and its exact format/schema.
-  - Include everything the agent needs to solve the task — and nothing more (don't
-    hint at or reveal your solution).
-  - Keep it concise (<= 1500 tokens). State the goal and required outputs; skip
-    backstory, roleplay, and filler.
--->
+A valid resolution uses exactly one version of each external package, includes all direct and transitive external dependencies needed by the workspace packages, satisfies dependency and peer-dependency semver ranges, satisfies each selected package's `engines.node` range against the workspace Node range, excludes advisory-matched versions, and picks the highest non-prerelease version that can still fit in a global resolution. Workspace packages named in `/app/workspace.json` are not external packages and must not appear in the lockfile.
 
-Replace this file with your task instruction.
+`/app/aurora.lock.json` must be JSON with this schema: `lockfileVersion` integer `1`; `generatedFor` string `aurora-workspace`; `node` string copied from `/app/workspace.json`; `packages` object keyed by external package name. Each package entry must contain `version`, `integrity`, and `dependencies`; include `peerDependencies` only when the selected package version declares peers. Dependency and peer-dependency objects must map package names to the exact resolved version strings.
+
+`/app/release-plan.json` must be JSON with this schema: `release` string copied from `/app/workspace.json`; `changes` array sorted by package name, with objects containing `package`, `from`, `to`, and `changeType`; `blocked` array sorted by package name then candidate version; `advisoriesResolved` array of advisory id strings sorted alphabetically. `from` is the old version from `/app/current-lock.json` or `null` for newly introduced packages. `changeType` is `added`, `unchanged`, `patch`, `minor`, or `major` according to the semantic-version difference between `from` and `to`. `blocked` must include any catalog version that is newer than the selected version for the same package but cannot be used in the global resolution; each item needs `package`, `candidate`, and a non-empty `reason`. `advisoriesResolved` must list each advisory whose vulnerable package/version appeared in `/app/current-lock.json` but is absent from the new lock.
