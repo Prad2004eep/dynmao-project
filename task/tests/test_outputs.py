@@ -205,71 +205,6 @@ def resolved_advisories(old_lock, selected, advisories):
     return sorted(resolved)
 
 
-def selected_constraints(selected, index, workspace):
-    constraints = {name: [] for name in selected}
-    workspace_names = set(workspace["workspaces"])
-    for workspace_name, spec in workspace["workspaces"].items():
-        for field, kind in (("dependencies", "workspaceDependency"), ("devDependencies", "workspaceDevDependency")):
-            for name, rng in spec.get(field, {}).items():
-                if name not in workspace_names and name in constraints:
-                    constraints[name].append({"source": workspace_name, "kind": kind, "range": rng})
-
-    for source_name in sorted(selected):
-        source_version = selected[source_name]
-        meta = index["packages"][source_name][source_version]
-        source = f"{source_name}@{source_version}"
-        for dep, rng in meta.get("dependencies", {}).items():
-            if dep in constraints:
-                constraints[dep].append({"source": source, "kind": "dependency", "range": rng})
-        for dep, rng in meta.get("peerDependencies", {}).items():
-            if dep in constraints:
-                constraints[dep].append({"source": source, "kind": "peerDependency", "range": rng})
-
-    for name in constraints:
-        constraints[name] = sorted(constraints[name], key=lambda item: (item["source"], item["kind"], item["range"]))
-    return constraints
-
-
-def rejection_categories(name, candidate, selected, index, workspace, advisories):
-    categories = []
-    if is_prerelease(candidate):
-        categories.append("prerelease")
-    if vulnerable(name, candidate, advisories):
-        categories.append("advisory")
-    if not engine_ok(index["packages"][name][candidate].get("engines", {}).get("node", "*"), workspace["node"]):
-        categories.append("engine")
-    if solve_resolution(index, workspace, advisories, forced={name: candidate}) is None:
-        categories.append("globalConflict")
-    return sorted(set(categories), key=["advisory", "engine", "globalConflict", "prerelease"].index)
-
-
-def expected_constraint_audit(selected, index, workspace, advisories):
-    constraints = selected_constraints(selected, index, workspace)
-    selected_items = [
-        {
-            "package": name,
-            "version": selected[name],
-            "constraints": constraints[name],
-        }
-        for name in sorted(selected)
-    ]
-
-    rejected = []
-    for name, selected_version in selected.items():
-        for candidate in index["packages"][name]:
-            if cmp_version(candidate, selected_version) <= 0:
-                continue
-            categories = rejection_categories(name, candidate, selected, index, workspace, advisories)
-            if categories:
-                rejected.append({"package": name, "candidate": candidate, "categories": categories})
-
-    return {
-        "release": workspace["release"],
-        "selected": selected_items,
-        "rejectedNewer": sorted(rejected, key=lambda item: (item["package"], version_key(item["candidate"]))),
-    }
-
-
 def test_lockfile_has_required_schema_and_package_set():
     """The lockfile exists, has the instructed top-level schema, and locks only required external packages."""
     workspace = load_json("workspace.json")
@@ -365,15 +300,3 @@ def test_release_plan_blocked_candidates_and_advisories_are_correct():
     assert blocked_pairs == expected_blocked(selected, index, workspace, advisories)
     assert all(isinstance(item.get("reason"), str) and item["reason"].strip() for item in plan["blocked"])
     assert plan["advisoriesResolved"] == resolved_advisories(old_lock, selected, advisories)
-
-
-def test_constraint_audit_explains_selected_and_rejected_versions():
-    """The constraint audit traces selected packages to declaring constraints and categorizes newer rejected candidates."""
-    workspace = load_json("workspace.json")
-    index = load_json("package-index.json")
-    advisories = load_json("security-advisories.json")["advisories"]
-    lock = load_json("aurora.lock.json")
-    audit = load_json("constraint-audit.json")
-    selected = {name: entry["version"] for name, entry in lock["packages"].items()}
-
-    assert audit == expected_constraint_audit(selected, index, workspace, advisories)

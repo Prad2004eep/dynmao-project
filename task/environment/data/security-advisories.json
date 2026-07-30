@@ -17,6 +17,18 @@
       "package": "test-harness",
       "vulnerable": "<0.9.5",
       "severity": "moderate"
+    },
+    {
+      "id": "AUR-2026-041",
+      "package": "crypto-kit",
+      "vulnerable": ">=7.2.0 <7.2.2",
+      "severity": "high"
+    },
+    {
+      "id": "AUR-2026-052",
+      "package": "delivery-kit",
+      "vulnerable": ">=1.5.0 <1.5.2",
+      "severity": "moderate"
     }
   ]
 }
